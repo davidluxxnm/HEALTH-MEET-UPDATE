@@ -1,8 +1,37 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { getDoctorImageUrl, getDoctors } from '../services/api';
 
 const ServiceContents = () => {
   const navigate = useNavigate();
+  const [doctors, setDoctors] = useState([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorsError, setDoctorsError] = useState('');
+
+  const fetchDoctors = useCallback(async () => {
+    setDoctorsLoading(true);
+    setDoctorsError('');
+
+    try {
+      const response = await getDoctors();
+      const doctorList = response.data?.doctors;
+      if (!Array.isArray(doctorList)) {
+        throw new Error('The doctors API returned an unexpected response.');
+      }
+      setDoctors(doctorList);
+    } catch (error) {
+      console.error('Unable to load doctors for Services:', error);
+      setDoctorsError(
+        error.response?.data?.message || 'Unable to load doctors right now. Please try again.'
+      );
+    } finally {
+      setDoctorsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDoctors();
+  }, [fetchDoctors]);
   
   const handleBookAppointment = () => {
     navigate('/bookappointment');
@@ -63,36 +92,6 @@ const ServiceContents = () => {
       details: "Our primary care physicians serve as your first point of contact for all health concerns, coordinating your overall healthcare needs and providing continuous, comprehensive care.",
       image: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80"
     },
-  ];
-
-  const doctors = [
-    {
-      name: "Dr. Sarah Johnson",
-      specialty: "Family Medicine",
-      image: "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?ixlib=rb-1.2.1&auto=format&fit=crop&w=500&q=80",
-      availability: "Available Monday-Friday",
-      education: "MD, Harvard Medical School",
-      experience: "15 years experience",
-      bio: "Specializes in preventive care and chronic disease management with a patient-centered approach."
-    },
-    {
-      name: "Dr. Michael Chen",
-      specialty: "Cardiology",
-      image: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?ixlib=rb-1.2.1&auto=format&fit=crop&w=500&q=80",
-      availability: "Available Tuesday-Thursday",
-      education: "MD, Johns Hopkins University",
-      experience: "12 years experience",
-      bio: "Expert in interventional cardiology with research published in leading medical journals."
-    },
-    {
-      name: "Dr. Emily Rodriguez",
-      specialty: "Pediatrics",
-      image: "https://images.unsplash.com/photo-1594824476967-48c8b964273f?ixlib=rb-1.2.1&auto=format&fit=crop&w=500&q=80",
-      availability: "Available Monday-Wednesday-Friday",
-      education: "MD, Stanford University",
-      experience: "8 years experience",
-      bio: "Passionate about child development and creating positive healthcare experiences for young patients."
-    }
   ];
 
   const testimonials = [
@@ -176,8 +175,8 @@ const ServiceContents = () => {
 
         {/* Services Section */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-12">
-          {services.map(service => (
-            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+          {services.map((service, index) => (
+            <div key={`${service.title}-${index}`} className="bg-white rounded-lg shadow-lg overflow-hidden">
               <img src={service.image} alt={service.title} className="w-full h-56 object-cover"/>
               <div className="p-6">
                 <div className="flex items-center space-x-4">
@@ -207,20 +206,85 @@ const ServiceContents = () => {
         {/* Doctors Section */}
         <div className="mt-16">
           <h2 className="text-2xl font-semibold text-gray-800 text-center">Meet Our Doctors</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-12 mt-8">
-            {doctors.map((doctor, index) => (
-              <div key={index} className="bg-white rounded-lg shadow-lg overflow-hidden">
-                <img src={doctor.image} alt={doctor.name} className="w-full h-56 object-cover"/>
-                <div className="p-6">
-                  <h3 className="text-xl font-semibold text-gray-800">{doctor.name}</h3>
-                  <p className="mt-2 text-gray-600">{doctor.specialty}</p>
-                  <p className="mt-2 text-gray-500">{doctor.education}</p>
-                  <p className="mt-2 text-gray-500">{doctor.experience}</p>
-                  <p className="mt-4 text-gray-600">{doctor.bio}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          {doctorsLoading ? (
+            <div className="mt-8 rounded-2xl bg-white p-10 text-center text-gray-600" role="status">
+              <span className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-green-600 border-t-transparent align-middle" />
+              <span className="ml-3 align-middle">Loading doctors...</span>
+            </div>
+          ) : doctorsError ? (
+            <div className="mt-8 rounded-2xl border border-red-100 bg-white p-8 text-center" role="alert">
+              <p className="text-red-700">{doctorsError}</p>
+              <button
+                type="button"
+                onClick={fetchDoctors}
+                className="mt-4 rounded-lg bg-green-700 px-5 py-2.5 font-semibold text-white transition hover:bg-green-800"
+              >
+                Try Again
+              </button>
+            </div>
+          ) : doctors.length === 0 ? (
+            <div className="mt-8 rounded-2xl bg-white p-10 text-center text-gray-600">
+              No doctors are available at the moment. Please check back soon.
+            </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {doctors.map((doctor) => (
+                <article
+                  key={doctor._id}
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-md transition duration-300 hover:-translate-y-1 hover:shadow-xl"
+                >
+                  {doctor.image ? (
+                    <img
+                      src={getDoctorImageUrl(doctor.image)}
+                      alt={doctor.profileType === 'demo' ? 'Stock photo for a demo doctor profile' : doctor.name}
+                      className="h-60 w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="flex h-60 items-center justify-center bg-green-50 text-5xl text-green-700" aria-label="No profile image available">
+                      <span aria-hidden="true">+</span>
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-col p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-xl font-semibold text-gray-900">{doctor.name}</h3>
+                        <p className="mt-1 font-medium text-green-700">{doctor.specialty}</p>
+                      </div>
+                      {doctor.profileType === 'demo' && (
+                        <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                          Demo
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-3 text-sm text-gray-600">
+                      {doctor.qualifications || doctor.education || 'Qualifications not provided'}
+                    </p>
+                    <p className="mt-2 text-sm text-gray-600">
+                      {doctor.experience ? `${doctor.experience} years of experience` : 'Experience not provided'}
+                    </p>
+                    <p className="mt-2 text-sm text-gray-600">
+                      Availability: {doctor.availability || (doctor.available ? 'Available' : 'Unavailable')}
+                    </p>
+                    <p className="mt-4 flex-1 text-sm leading-6 text-gray-600 line-clamp-4">
+                      {doctor.about || 'Biography not provided.'}
+                    </p>
+                    {doctor.profileType === 'demo' && (
+                      <p className="mt-3 text-xs font-medium text-amber-800">
+                        Sample profile only—not a real or verified practitioner.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/doctor/${doctor._id}`)}
+                      className="mt-6 w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white transition hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2"
+                    >
+                      View Profile
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Stats Section */}
